@@ -1,40 +1,26 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
 
-import { Text, View } from '@/components/Themed';
+import { AppText, Button, Screen } from '@/components/ui';
 
 export default function NotFoundScreen() {
+  const router = useRouter();
+
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
-        </Link>
-      </View>
+      <Stack.Screen options={{ title: 'Not found' }} />
+      <Screen scroll contentContainerStyle={{ justifyContent: 'center' }}>
+        <AppText variant="display" align="center">
+          This page is off the shelf.
+        </AppText>
+        <AppText variant="body" tone="muted" align="center" style={{ marginTop: 10 }}>
+          The link may be old, or the shelf may have been made private.
+        </AppText>
+        <Button
+          label="Back to your library"
+          onPress={() => router.replace('/')}
+          style={{ alignSelf: 'center', marginTop: 24 }}
+        />
+      </Screen>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
-});

@@ -1,6 +1,6 @@
-# Contributing to folio
+# Contributing to Folio
 
-Thanks for taking the time to contribute! Folio is an offline-first Android reading tracker built with React Native and Expo.
+Thanks for taking the time to contribute! Folio is a multi-user digital library for readers, built with Expo, a Hono API, and Postgres.
 
 > **`main` is protected.** Every change lands through a pull request. Direct
 > pushes, force-pushes and branch deletion are blocked for everyone except the
@@ -34,12 +34,14 @@ git branch -f main origin/main
 
 ## Local setup
 
-Node.js 20+, pnpm and Expo Go (or an Android emulator).
+Node.js 20+, pnpm, and either Expo Go or a simulator. You also need Postgres and a Firebase project to exercise the signed-in flows — see [README.md](README.md#setup).
 
 ```bash
 pnpm install
+cp .env.example .env      # fill in Firebase + DATABASE_URL
+pnpm db:migrate
+pnpm server:dev           # API on :8787, in a second terminal
 pnpm start
-pnpm android
 ```
 
 ## Checks
@@ -47,8 +49,14 @@ pnpm android
 Run these before opening a PR:
 
 ```bash
-pnpm exec tsc --noEmit
+pnpm typecheck
+pnpm lint
+pnpm test
+npx expo-doctor
+DATABASE_URL=postgres://postgres:folio@localhost:55432/folio pnpm --filter @folio/server test
 ```
+
+`pnpm test` covers the shared contracts, ISBN helpers, theme palettes, and auth copy. The server suite is separate because it needs a database.
 
 ## Commit style
 
@@ -64,11 +72,34 @@ Branch names: `feat/…`, `fix/…`, `docs/…`, `refactor/…`.
 - Don't reformat or rename untouched code — it makes review harder.
 - Add or update documentation when behaviour changes.
 - **Never commit secrets** (`.env`, API keys, service-account JSON, tokens).
-  Use the example env files and your own local values.
+  Use `.env.example` for the variable list and your own local values.
 - Match the existing style and structure of the codebase.
-- Folio is offline-first: no accounts, no cloud sync, no network dependency for core flows.
-- Data lives in SQLite; include a migration when you change the schema.
-- Keep the UI calm and minimal — the reading experience comes first.
+
+### Product rules
+
+- Books are works; editions carry publisher, format, and ISBN. Never put an
+  ISBN on a book record.
+- Reading status is independent of ownership.
+- Library data is per user. Any new table that holds user data needs Row Level
+  Security, a policy that fails closed, and a grant to `folio_app` only.
+- Privacy defaults to private. Public data is exposed only through an explicit
+  `SECURITY DEFINER` function with a field allowlist.
+- Shelves are collections, not folders: one book may appear on many shelves.
+
+### UI rules
+
+- Book-first, not dashboard-first. Covers and collections beat statistics.
+- Use the theme engine: read colours, typography, spacing, and radii from
+  `useTheme()`; never hardcode a hex value in a component.
+- Design loading, empty, error, and populated states for anything that loads.
+- Check light and dark, and a phone width and a desktop width.
+
+### Data rules
+
+- Change the Drizzle schema first, then `pnpm db:generate`, then `pnpm db:migrate`.
+- Add RLS policies and grants in the same change as the table they protect.
+- Treat migrations as irreversible: never drop or rewrite a column that holds
+  user data without asking.
 
 ## Reporting issues
 
