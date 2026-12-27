@@ -1,4 +1,5 @@
 import type { ReadingStatus } from '@folio/shared';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -26,6 +27,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 export default function LibraryScreen() {
   const { theme } = useTheme();
+  const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
 
   const library = useLibrary({
@@ -45,7 +47,18 @@ export default function LibraryScreen() {
 
   return (
     <Screen scroll bottomInset>
-      <ScreenHeader title="Library" subtitle={subtitle} />
+      <ScreenHeader
+        title="Library"
+        subtitle={subtitle}
+        action={
+          <Button
+            label="Add book"
+            size="sm"
+            onPress={() => router.push('/add')}
+            haptic
+          />
+        }
+      />
 
       <View style={{ marginBottom: theme.spacing.xl }}>
         <SegmentedControl
@@ -75,13 +88,23 @@ export default function LibraryScreen() {
           title={filter === 'all' ? 'Your library is empty' : 'Nothing here yet'}
           message={
             filter === 'all'
-              ? 'Books you add will appear here as covers on a shelf. ISBN search and cover lookup arrive in the next milestone.'
+              ? 'Add a book by its ISBN and it will appear here as a cover on your shelf.'
               : 'No books match this reading status right now.'
+          }
+          action={
+            filter === 'all' ? (
+              <Button label="Add a book" onPress={() => router.push('/add')} />
+            ) : undefined
           }
         />
       ) : (
         <>
-          <LibraryGrid entries={entries} />
+          <LibraryGrid
+            entries={entries}
+            onSelect={(entry) =>
+              router.push({ pathname: '/book/[id]', params: { id: entry.id } })
+            }
+          />
 
           {library.hasNextPage ? (
             <View style={{ marginTop: theme.spacing.xl, alignItems: 'center' }}>

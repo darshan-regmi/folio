@@ -1,4 +1,5 @@
 import type {
+  ImportBookInput,
   LibraryEntryDto,
   LibraryEntryUpdate,
   PageDto,
@@ -7,6 +8,7 @@ import type {
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
   type InfiniteData,
   type QueryClient,
@@ -27,6 +29,7 @@ export function useLibrary(filters: LibraryFilters = {}) {
 
 /** Replaces one entry in every cached library page without refetching. */
 function patchCachedEntry(queryClient: QueryClient, entry: LibraryEntryDto) {
+  queryClient.setQueryData(queryKeys.library.detail(entry.id), entry);
   queryClient.setQueriesData<InfiniteData<PageDto<LibraryEntryDto>>>(
     { queryKey: queryKeys.library.all },
     (data) => {
@@ -40,6 +43,27 @@ function patchCachedEntry(queryClient: QueryClient, entry: LibraryEntryDto) {
       };
     },
   );
+}
+
+export function useLibraryEntry(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.library.detail(id ?? ''),
+    queryFn: () => apiRequest<LibraryEntryDto>(`/v1/library/${id}`),
+    enabled: Boolean(id),
+  });
+}
+
+export function useImportBook() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: ImportBookInput) =>
+      apiRequest<LibraryEntryDto>('/v1/library', { method: 'POST', body: input }),
+    onSuccess: (entry) => {
+      queryClient.setQueryData(queryKeys.library.detail(entry.id), entry);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
+    },
+  });
 }
 
 export function useUpdateLibraryEntry() {
@@ -73,6 +97,9 @@ export function useRemoveLibraryEntry() {
   return useMutation({
     mutationFn: (id: string) =>
       apiRequest<void>(`/v1/library/${id}`, { method: 'DELETE' }),
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: queryKeys.library.detail(id) });
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.library.all }),
   });
 }

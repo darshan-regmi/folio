@@ -27,6 +27,7 @@ const LIBRARY_SELECT = sql`
     le.work_id,
     w.title as work_title,
     w.subtitle as work_subtitle,
+    w.description as work_description,
     w.first_published_year,
     coalesce(e.cover_url, w.cover_url) as cover_url,
     le.ownership_status,

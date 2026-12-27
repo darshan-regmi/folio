@@ -1,5 +1,5 @@
 import type { LibraryEntryDto } from '@folio/shared';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { AppText, BookCover } from '@/components/ui';
@@ -12,6 +12,8 @@ interface LibraryGridProps {
   entries: LibraryEntryDto[];
   /** Cover width override, for previews. */
   coverWidth?: number;
+  /** Makes each cover open the book. Omit for read-only grids. */
+  onSelect?: (entry: LibraryEntryDto) => void;
 }
 
 function authorLabel(entry: LibraryEntryDto): string | null {
@@ -25,7 +27,7 @@ function authorLabel(entry: LibraryEntryDto): string | null {
  * Cover-led grid. Books are the interface: no KPI cards, no table view, just
  * covers with enough typographic structure to browse a real shelf.
  */
-export function LibraryGrid({ entries, coverWidth }: LibraryGridProps) {
+export function LibraryGrid({ entries, coverWidth, onSelect }: LibraryGridProps) {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
 
@@ -44,8 +46,8 @@ export function LibraryGrid({ entries, coverWidth }: LibraryGridProps) {
             ? entry.progressPercent
             : null;
 
-        return (
-          <View key={entry.id} style={{ width: itemWidth }}>
+        const content = (
+          <>
             <BookCover
               uri={entry.edition?.coverUrl ?? entry.work.coverUrl}
               title={entry.work.title}
@@ -73,7 +75,30 @@ export function LibraryGrid({ entries, coverWidth }: LibraryGridProps) {
                 />
               </View>
             ) : null}
-          </View>
+          </>
+        );
+
+        if (!onSelect) {
+          return (
+            <View key={entry.id} style={{ width: itemWidth }}>
+              {content}
+            </View>
+          );
+        }
+
+        return (
+          <Pressable
+            key={entry.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${entry.work.title}`}
+            onPress={() => onSelect(entry)}
+            style={({ pressed }) => ({
+              width: itemWidth,
+              opacity: pressed ? 0.82 : 1,
+            })}
+          >
+            {content}
+          </Pressable>
         );
       })}
     </View>

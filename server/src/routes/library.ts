@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import {
+  importBookSchema,
   libraryEntryUpdateSchema,
   libraryQuerySchema,
   progressUpdateSchema,
@@ -13,6 +14,7 @@ import type { LibraryEntryRow } from '../db/schema';
 import { badRequest, notFound } from '../errors';
 import { readJson, readQuery, requireAuth, requireProfile } from '../http/middleware';
 import { uuidParam } from '../http/params';
+import { importBook } from '../repos/import';
 import { getLibraryEntry, listLibrary } from '../repos/library';
 import type { AppEnv } from '../types';
 
@@ -29,6 +31,25 @@ libraryRoutes.get('/', async (c) => {
   const query = readQuery(c, libraryQuerySchema);
   const page = await listLibrary(profile.id, query);
   return c.json({ data: page });
+});
+
+libraryRoutes.post('/', async (c) => {
+  const input = await readJson(c, importBookSchema);
+  const profile = c.get('profile');
+  const result = await importBook(profile.id, input);
+
+  // 200 means the work was already in this reader's library; the import is
+  // idempotent rather than an error.
+  return c.json({ data: result.entry }, result.created ? 201 : 200);
+});
+
+libraryRoutes.get('/:id', async (c) => {
+  const id = uuidParam(c.req.param('id'), 'library entry id');
+  const profile = c.get('profile');
+
+  const entry = await getLibraryEntry(profile.id, id);
+  if (!entry) throw notFound('That book is not in your library.');
+  return c.json({ data: entry });
 });
 
 libraryRoutes.patch('/:id', async (c) => {

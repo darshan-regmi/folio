@@ -10,6 +10,7 @@ export const queryKeys = {
   library: {
     all: ['library'] as const,
     list: (filters: LibraryFilters) => ['library', 'list', filters] as const,
+    detail: (id: string) => ['library', 'detail', id] as const,
   },
 };
 

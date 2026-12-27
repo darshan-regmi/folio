@@ -65,6 +65,7 @@ interface LibraryRow {
   work_id: string;
   work_title: string;
   work_subtitle: string | null;
+  work_description: string | null;
   first_published_year: number | null;
   cover_url: string | null;
   ownership_status: string;
@@ -117,6 +118,7 @@ export function toLibraryEntryDto(row: LibraryRow): LibraryEntryDto {
       id: row.work_id,
       title: row.work_title,
       subtitle: row.work_subtitle,
+      description: row.work_description,
       authors: Array.isArray(row.authors)
         ? (row.authors as { id: string; name: string }[])
         : [],

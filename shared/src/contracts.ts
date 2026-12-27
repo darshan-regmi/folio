@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { normalizeIsbn } from './isbn';
 import {
   APPEARANCE,
   AUTHOR_ROLES,
@@ -128,37 +129,112 @@ export type ProgressUpdate = z.infer<typeof progressUpdateSchema>;
 /* Import (catalog writes)                                             */
 /* ------------------------------------------------------------------ */
 
-export const importBookSchema = z.strictObject({
-  provider: bookProviderSchema,
-  externalId: z.string().min(1).nullable(),
-  work: z.strictObject({
-    title: z.string().trim().min(1).max(300),
-    subtitle: nullableText(300).optional(),
-    description: nullableText(5000).optional(),
-    firstPublishedYear: z.number().int().min(1).max(3000).nullable().optional(),
-    authors: z.array(z.string().trim().min(1).max(200)).max(10),
-    subjects: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
-    coverUrl: z.url().max(2000).nullable().optional(),
-  }),
-  edition: z.strictObject({
-    title: nullableText(300).optional(),
-    publisher: nullableText(200).optional(),
-    publishedYear: z.number().int().min(1).max(3000).nullable().optional(),
-    format: editionFormatSchema.optional(),
-    pageCount: z.number().int().min(1).max(100_000).nullable().optional(),
-    language: nullableText(35).optional(),
-    isbn10: z.string().min(10).max(10).nullable().optional(),
-    isbn13: z.string().min(13).max(13).nullable().optional(),
-    coverUrl: z.url().max(2000).nullable().optional(),
-  }),
-  entry: z.strictObject({
-    ownershipStatus: ownershipStatusSchema.optional(),
-    readingStatus: readingStatusSchema.optional(),
-    shelfIds: z.array(z.uuid()).max(50).optional(),
-  }),
-});
+export const importBookSchema = z
+  .strictObject({
+    provider: bookProviderSchema,
+    /** Provider identifier for the edition the ISBN resolves to. */
+    externalId: z.string().min(1).nullable(),
+    /** Provider identifier for the work, when the provider exposes one. */
+    workExternalId: z.string().min(1).nullable().optional(),
+    work: z.strictObject({
+      title: z.string().trim().min(1).max(300),
+      subtitle: nullableText(300).optional(),
+      description: nullableText(5000).optional(),
+      firstPublishedYear: z.number().int().min(1).max(3000).nullable().optional(),
+      authors: z.array(z.string().trim().min(1).max(200)).max(10),
+      subjects: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
+      coverUrl: z.url().max(2000).nullable().optional(),
+    }),
+    edition: z.strictObject({
+      title: nullableText(300).optional(),
+      publisher: nullableText(200).optional(),
+      publishedYear: z.number().int().min(1).max(3000).nullable().optional(),
+      format: editionFormatSchema.optional(),
+      pageCount: z.number().int().min(1).max(100_000).nullable().optional(),
+      language: nullableText(35).optional(),
+      isbn10: z.string().min(10).max(10).nullable().optional(),
+      isbn13: z.string().min(13).max(13).nullable().optional(),
+      coverUrl: z.url().max(2000).nullable().optional(),
+    }),
+    entry: z.strictObject({
+      ownershipStatus: ownershipStatusSchema.optional(),
+      readingStatus: readingStatusSchema.optional(),
+      shelfIds: z.array(z.uuid()).max(50).optional(),
+    }),
+  })
+  .superRefine((value, ctx) => {
+    const { isbn10, isbn13 } = value.edition;
+    if (!isbn10 && !isbn13) return;
+
+    const normalized10 = isbn10 ? normalizeIsbn(isbn10) : null;
+    const normalized13 = isbn13 ? normalizeIsbn(isbn13) : null;
+
+    if (isbn10 && !normalized10) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['edition', 'isbn10'],
+        message: 'Enter a valid ISBN-10.',
+      });
+    }
+
+    if (isbn13 && !normalized13) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['edition', 'isbn13'],
+        message: 'Enter a valid ISBN-13.',
+      });
+    }
+
+    if (normalized10 && normalized13 && normalized10.isbn13 !== normalized13.isbn13) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['edition', 'isbn13'],
+        message: 'The ISBN-10 and ISBN-13 describe different editions.',
+      });
+    }
+  });
 
 export type ImportBookInput = z.infer<typeof importBookSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Metadata lookup                                                     */
+/* ------------------------------------------------------------------ */
+
+export interface MetadataWorkDto {
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  firstPublishedYear: number | null;
+  authors: string[];
+  subjects: string[];
+  coverUrl: string | null;
+}
+
+export interface MetadataEditionDto {
+  title: string | null;
+  publisher: string | null;
+  publishedYear: number | null;
+  format: (typeof EDITION_FORMATS)[number];
+  pageCount: number | null;
+  language: string | null;
+  isbn10: string | null;
+  isbn13: string;
+  coverUrl: string | null;
+}
+
+/**
+ * A provider's answer for one ISBN. The fields line up with
+ * `importBookSchema`, so the client can submit the result unchanged.
+ */
+export interface MetadataLookupDto {
+  isbn13: string;
+  isbn10: string | null;
+  provider: (typeof BOOK_PROVIDERS)[number];
+  externalId: string | null;
+  workExternalId: string | null;
+  work: MetadataWorkDto;
+  edition: MetadataEditionDto;
+}
 
 /* ------------------------------------------------------------------ */
 /* Response DTOs (types only — the client trusts the server)            */
@@ -173,6 +249,8 @@ export interface WorkSummaryDto {
   id: string;
   title: string;
   subtitle: string | null;
+  /** Work-level description. The book detail screen shows it. */
+  description: string | null;
   authors: AuthorRefDto[];
   firstPublishedYear: number | null;
   coverUrl: string | null;

@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { inArray, sql } from 'drizzle-orm';
 import { generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LibraryEntryDto, ProfileDto, ShelfSummaryDto } from '@folio/shared';
+import { isbn13CheckDigit, normalizeIsbn } from '@folio/shared';
+import type {
+  ImportBookInput,
+  LibraryEntryDto,
+  ProfileDto,
+  ShelfSummaryDto,
+} from '@folio/shared';
 
 import { createApp } from './app';
 import { createIdTokenVerifier, setIdTokenVerifierForTests } from './auth/verify';
@@ -17,10 +23,23 @@ const uidA = `test-a-${suffix}`;
 const uidB = `test-b-${suffix}`;
 const workTitle = `Test Work ${suffix}`;
 const secretNote = `secret-note-${suffix}`;
+const importTitle = `Imported Work ${suffix}`;
+const importAuthor = `Import Author ${suffix}`;
 
 const describeWithDatabase = process.env.DATABASE_URL ? describe : describe.skip;
 
 const isbnSuffix = randomUUID().replace(/\D/g, '').padEnd(10, '0').slice(0, 10);
+
+/** Builds a checksum-valid ISBN-13 so the import route accepts the fixture. */
+function makeIsbn13(seed: string): string {
+  const digits = seed.replace(/\D/g, '').padEnd(9, '0').slice(0, 9);
+  const first12 = `978${digits}`;
+  return `${first12}${isbn13CheckDigit(first12)}`;
+}
+
+const importIsbn13 = makeIsbn13(suffix);
+const secondImportIsbn13 = makeIsbn13(`${suffix}2`);
+const importIsbn10 = normalizeIsbn(importIsbn13)?.isbn10 ?? null;
 
 describeWithDatabase('api integration', () => {
   let app: ReturnType<typeof createApp>;
@@ -29,6 +48,10 @@ describeWithDatabase('api integration', () => {
   let profileA: ProfileDto;
   let shelf: ShelfSummaryDto;
   let libraryEntryId = '';
+  let importedEntryId = '';
+  let importedWorkId = '';
+  let importedEditionId = '';
+  let firstImportPayload: ImportBookInput;
 
   beforeAll(async () => {
     const pair = await generateKeyPair('RS256');
@@ -59,7 +82,7 @@ describeWithDatabase('api integration', () => {
   afterAll(async () => {
     await withOwnerTx(async (tx) => {
       await tx.delete(profiles).where(inArray(profiles.authUid, [uidA, uidB]));
-      await tx.delete(works).where(sql`${works.title} = ${workTitle}`);
+      await tx.delete(works).where(inArray(works.title, [workTitle, importTitle]));
     });
     setIdTokenVerifierForTests(null);
     await closeDatabase();
@@ -306,5 +329,210 @@ describeWithDatabase('api integration', () => {
     const theirs = await api('/v1/library', { token: tokenB });
     const theirsBody = (await theirs.json()) as { data: { items: unknown[] } };
     expect(theirsBody.data.items).toHaveLength(0);
+  });
+
+  it('imports a book and is idempotent for the same reader', async () => {
+    firstImportPayload = {
+      provider: 'google_books',
+      externalId: `volume-${suffix}`,
+      workExternalId: null,
+      work: {
+        title: importTitle,
+        authors: [importAuthor],
+        subjects: ['Fiction'],
+        coverUrl: 'https://covers.example/imported.jpg',
+      },
+      edition: {
+        publisher: 'First Press',
+        publishedYear: 2020,
+        format: 'paperback',
+        pageCount: 250,
+        language: 'en',
+        isbn10: importIsbn10,
+        isbn13: importIsbn13,
+        coverUrl: 'https://covers.example/imported.jpg',
+      },
+      entry: {
+        ownershipStatus: 'owned',
+        readingStatus: 'reading',
+      },
+    };
+
+    const first = await api('/v1/library', {
+      method: 'POST',
+      token: tokenA,
+      body: firstImportPayload,
+    });
+    expect(first.status).toBe(201);
+
+    const firstBody = (await first.json()) as { data: LibraryEntryDto };
+    importedEntryId = firstBody.data.id;
+    importedWorkId = firstBody.data.work.id;
+    importedEditionId = firstBody.data.edition?.id ?? '';
+
+    expect(firstBody.data.work.title).toBe(importTitle);
+    expect(firstBody.data.work.authors[0]?.name).toBe(importAuthor);
+    expect(firstBody.data.edition?.isbn13).toBe(importIsbn13);
+    expect(firstBody.data.edition?.publisher).toBe('First Press');
+    expect(firstBody.data.ownershipStatus).toBe('owned');
+    expect(firstBody.data.readingStatus).toBe('reading');
+    expect(firstBody.data.startedOn).not.toBeNull();
+
+    const second = await api('/v1/library', {
+      method: 'POST',
+      token: tokenA,
+      body: firstImportPayload,
+    });
+    expect(second.status).toBe(200);
+
+    const secondBody = (await second.json()) as { data: LibraryEntryDto };
+    expect(secondBody.data.id).toBe(importedEntryId);
+    expect(secondBody.data.work.id).toBe(importedWorkId);
+    expect(secondBody.data.edition?.id).toBe(importedEditionId);
+
+    const counts = await withOwnerTx(async (tx) => {
+      const result = await tx.execute(sql`
+        select
+          (select count(*) from works where title = ${importTitle}) as works,
+          (select count(*) from editions where isbn13 = ${importIsbn13}) as editions,
+          (select count(*) from library_entries
+            where user_id = ${profileA.id}::uuid and work_id = ${importedWorkId}::uuid) as entries
+      `);
+      return result.rows[0] as Record<string, string>;
+    });
+
+    expect(Number(counts.works)).toBe(1);
+    expect(Number(counts.editions)).toBe(1);
+    expect(Number(counts.entries)).toBe(1);
+  });
+
+  it('dedupes a work across editions and records provider identifiers', async () => {
+    const payload: ImportBookInput = {
+      ...firstImportPayload,
+      provider: 'open_library',
+      externalId: `OL${suffix}M`,
+      workExternalId: `OL${suffix}W`,
+      work: {
+        ...firstImportPayload.work,
+        subtitle: 'A Novel',
+      },
+      edition: {
+        ...firstImportPayload.edition,
+        isbn10: null,
+        isbn13: secondImportIsbn13,
+        publisher: 'Second Press',
+        publishedYear: 2021,
+        format: 'hardcover',
+      },
+      entry: {},
+    };
+
+    const response = await api('/v1/library', {
+      method: 'POST',
+      token: tokenA,
+      body: payload,
+    });
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as { data: LibraryEntryDto };
+    expect(body.data.id).toBe(importedEntryId);
+    expect(body.data.work.id).toBe(importedWorkId);
+    expect(body.data.work.subtitle).toBe('A Novel');
+    // The entry keeps the edition the reader first added.
+    expect(body.data.edition?.id).toBe(importedEditionId);
+
+    const counts = await withOwnerTx(async (tx) => {
+      const result = await tx.execute(sql`
+        select
+          (select count(*) from works where title = ${importTitle}) as works,
+          (select count(*) from editions where work_id = ${importedWorkId}::uuid) as editions,
+          (select count(*) from work_external_ids
+            where provider = 'open_library' and external_id = ${`OL${suffix}W`}) as work_ids,
+          (select count(*) from edition_external_ids
+            where provider = 'open_library' and external_id = ${`OL${suffix}M`}) as edition_ids
+      `);
+      return result.rows[0] as Record<string, string>;
+    });
+
+    expect(Number(counts.works)).toBe(1);
+    expect(Number(counts.editions)).toBe(2);
+    expect(Number(counts.work_ids)).toBe(1);
+    expect(Number(counts.edition_ids)).toBe(1);
+  });
+
+  it('gives each reader their own entry for the same work', async () => {
+    const response = await api('/v1/library', {
+      method: 'POST',
+      token: tokenB,
+      body: {
+        ...firstImportPayload,
+        entry: { ownershipStatus: 'borrowed', readingStatus: 'want_to_read' },
+      },
+    });
+    expect(response.status).toBe(201);
+
+    const body = (await response.json()) as { data: LibraryEntryDto };
+    expect(body.data.id).not.toBe(importedEntryId);
+    expect(body.data.work.id).toBe(importedWorkId);
+    expect(body.data.edition?.id).toBe(importedEditionId);
+    expect(body.data.ownershipStatus).toBe('borrowed');
+    expect(body.data.readingStatus).toBe('want_to_read');
+  });
+
+  it('serves a single library entry and hides it from other readers', async () => {
+    const mine = await api(`/v1/library/${importedEntryId}`, { token: tokenA });
+    expect(mine.status).toBe(200);
+    const mineBody = (await mine.json()) as { data: LibraryEntryDto };
+    expect(mineBody.data.id).toBe(importedEntryId);
+
+    const theirs = await api(`/v1/library/${importedEntryId}`, { token: tokenB });
+    expect(theirs.status).toBe(404);
+  });
+
+  it('rejects an invalid ISBN and a mismatched pair', async () => {
+    const invalid = await api('/v1/library', {
+      method: 'POST',
+      token: tokenA,
+      body: {
+        ...firstImportPayload,
+        edition: { ...firstImportPayload.edition, isbn10: null, isbn13: '9780061120085' },
+      },
+    });
+    expect(invalid.status).toBe(400);
+
+    const mismatch = await api('/v1/library', {
+      method: 'POST',
+      token: tokenA,
+      body: {
+        ...firstImportPayload,
+        edition: {
+          ...firstImportPayload.edition,
+          isbn10: '0140328726',
+          isbn13: '9780061120084',
+        },
+      },
+    });
+    expect(mismatch.status).toBe(400);
+  });
+
+  it('rejects an import onto another reader’s shelf', async () => {
+    const response = await api('/v1/library', {
+      method: 'POST',
+      token: tokenB,
+      body: {
+        ...firstImportPayload,
+        entry: { shelfIds: [shelf.id] },
+      },
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('guards metadata lookup with auth and ISBN validation', async () => {
+    const unauthenticated = await api('/v1/metadata/isbn/9780061120084');
+    expect(unauthenticated.status).toBe(401);
+
+    // Validation happens before any provider is called, so this stays offline.
+    const invalid = await api('/v1/metadata/isbn/not-an-isbn', { token: tokenA });
+    expect(invalid.status).toBe(400);
   });
 });

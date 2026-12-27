@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { LibraryGrid } from '@/components/library/LibraryGrid';
@@ -12,6 +13,7 @@ import { useLibrary } from '@/features/library/api';
  */
 export default function WishlistScreen() {
   const { theme } = useTheme();
+  const router = useRouter();
   const wishlist = useLibrary({ ownership: 'wanted', sort: 'recent' });
 
   const entries = wishlist.data?.pages.flatMap((page) => page.items) ?? [];
@@ -49,7 +51,12 @@ export default function WishlistScreen() {
         />
       ) : (
         <>
-          <LibraryGrid entries={entries} />
+          <LibraryGrid
+            entries={entries}
+            onSelect={(entry) =>
+              router.push({ pathname: '/book/[id]', params: { id: entry.id } })
+            }
+          />
 
           {wishlist.hasNextPage ? (
             <View style={{ marginTop: theme.spacing.xl, alignItems: 'center' }}>

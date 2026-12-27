@@ -7,6 +7,7 @@ import { ApiError } from './errors';
 import healthRoutes from './routes/health';
 import libraryRoutes from './routes/library';
 import meRoutes from './routes/me';
+import metadataRoutes from './routes/metadata';
 import publicRoutes from './routes/public';
 import shelfRoutes from './routes/shelves';
 import type { AppEnv } from './types';
@@ -46,6 +47,7 @@ export function createApp() {
   app.route('/v1/me', meRoutes);
   app.route('/v1/library', libraryRoutes);
   app.route('/v1/shelves', shelfRoutes);
+  app.route('/v1/metadata', metadataRoutes);
   app.route('/v1/public', publicRoutes);
 
   app.notFound((c) =>

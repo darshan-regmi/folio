@@ -115,6 +115,14 @@ export default function AppLayout() {
             ),
           }}
         />
+
+        {/*
+         * Reached from the library rather than the tab bar. They stay inside the
+         * authenticated tab group so the auth guard and theme providers apply,
+         * but `href: null` keeps them out of the visible tab list.
+         */}
+        <Tabs.Screen name="add" options={{ href: null, title: 'Add a book' }} />
+        <Tabs.Screen name="book/[id]" options={{ href: null, title: 'Book' }} />
       </Tabs>
     </>
   );
