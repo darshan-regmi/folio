@@ -165,7 +165,7 @@ pnpm server:dev                       # API at localhost:8787 (reads .env)
 pnpm typecheck                        # app + shared + generated route types
 pnpm lint                             # ESLint
 pnpm test                             # unit tests: shared, theme, auth copy
-npx expo-doctor                       # dependency and config health
+pnpm dlx expo-doctor                       # dependency and config health
 DATABASE_URL=postgres://postgres:folio@localhost:55432/folio \
   pnpm --filter @folio/server test    # API + RLS integration suite
 
@@ -175,12 +175,12 @@ pnpm db:migrate                       # roles, schema, policies, functions
 
 # Dependencies
 pnpm add -w <pkg>@<expo-verified-version>   # add a client dependency
-npx expo install --check              # confirm SDK-compatible versions
+pnpm exec expo install --check              # confirm SDK-compatible versions
 ```
 
 Rules:
 
-- Pick Expo-verified versions: `npx expo install --check` first. `pnpm expo install` fails at the workspace root (`ERR_PNPM_ADDING_TO_ROOT`), so add to the root with `pnpm add -w`.
+- Pick Expo-verified versions: `pnpm exec expo install --check` first. `pnpm expo install` fails at the workspace root (`ERR_PNPM_ADDING_TO_ROOT`), so add to the root with `pnpm add -w`.
 - Do not hand-edit `pnpm-lock.yaml`; let pnpm manage it.
 - Do not upgrade or downgrade the Expo SDK, React Native, or React without explicit approval.
 - `pnpm test` does not run server tests. They need a live `DATABASE_URL`; run them explicitly.

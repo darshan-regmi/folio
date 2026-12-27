@@ -52,7 +52,7 @@ Run these before opening a PR:
 pnpm typecheck
 pnpm lint
 pnpm test
-npx expo-doctor
+pnpm dlx expo-doctor
 DATABASE_URL=postgres://postgres:folio@localhost:55432/folio pnpm --filter @folio/server test
 ```
 
