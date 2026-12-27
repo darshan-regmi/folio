@@ -38,7 +38,7 @@ jobs:
         run: pnpm test
 
       - name: Expo doctor
-        run: npx expo-doctor
+        run: pnpm dlx expo-doctor
 
   api:
     name: API checks
