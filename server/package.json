@@ -10,7 +10,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "bundle": "esbuild src/vercel.ts --bundle --platform=node --format=esm --outfile=dist/vercel.js --external:drizzle-orm --external:hono --external:jose --external:pg --external:zod"
+    "vercel-build": "esbuild src/vercel.ts --bundle --platform=node --format=esm --outfile=dist/vercel.js --external:drizzle-orm --external:hono --external:jose --external:pg --external:zod"
   },
   "dependencies": {
     "@folio/shared": "workspace:*",
