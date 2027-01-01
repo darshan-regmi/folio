@@ -73,7 +73,7 @@ providers/               AuthProvider
 server/                  Hono API (workspace package @folio/server)
   src/db/                Drizzle schema, roles + RLS policies, migrations
   src/routes/            me, library, shelves, public, health
-  api/index.ts           Vercel entry point
+  api/index.js           Vercel entry point
 shared/                  shared enums, contracts, ISBN helpers (workspace package)
 ```
 
@@ -190,7 +190,7 @@ DATABASE_URL=postgres://postgres:folio@localhost:55432/folio pnpm --filter @foli
 
 ## Deployment
 
-- **API:** deploy `server/` to Vercel. `server/api/index.ts` is the function entry point; set `DATABASE_URL`, `FIREBASE_PROJECT_ID`, and `ALLOWED_ORIGINS` in the project environment.
+- **API:** deploy `server/` to Vercel. `server/api/index.js` is the function entry point (it loads the bundle of `src/vercel.ts`); set `DATABASE_URL`, `FIREBASE_PROJECT_ID`, and `ALLOWED_ORIGINS` in the project environment.
 - **Web app:** `npx expo export --platform web` produces a static build in `dist/`. Serve it from any static host, with clean URLs mapped to `.html` files.
 
 ---
