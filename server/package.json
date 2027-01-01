@@ -9,12 +9,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx src/db/migrate.ts"
+    "db:migrate": "tsx src/db/migrate.ts",
+    "bundle": "esbuild src/vercel.ts --bundle --platform=node --format=esm --outfile=dist/vercel.js --external:drizzle-orm --external:hono --external:jose --external:pg --external:zod"
   },
   "dependencies": {
     "@folio/shared": "workspace:*",
     "@hono/node-server": "^2.1.8",
-    "@hono/vercel": "^1.0.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
     "jose": "^6.2.17",
@@ -25,6 +25,7 @@
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"

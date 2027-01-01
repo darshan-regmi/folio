@@ -1,0 +1,4 @@
+{
+  "installCommand": "pnpm install --frozen-lockfile && pnpm run bundle",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}
