@@ -1,8 +1,7 @@
 import type { ShelfSummaryDto } from '@folio/shared';
 import { StyleSheet, View } from 'react-native';
 
-import { useTheme } from '@/components/theme/ThemeProvider';
-import { AppText, BookCover } from '@/components/ui';
+import { AppText, ShelfBoard, Spines } from '@/components/ui';
 
 const VISIBILITY_LABEL: Record<ShelfSummaryDto['visibility'], string> = {
   private: 'Private',
@@ -11,64 +10,26 @@ const VISIBILITY_LABEL: Record<ShelfSummaryDto['visibility'], string> = {
 };
 
 export function ShelfCard({ shelf }: { shelf: ShelfSummaryDto }) {
-  const { theme } = useTheme();
-  const covers = shelf.coverUrls.slice(0, 3);
-
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.line,
-          borderRadius: theme.radii.lg,
-          padding: theme.spacing.lg,
-          gap: theme.spacing.md,
-        },
-      ]}
-    >
+    <View style={styles.shelf}>
+      {shelf.entryCount > 0 ? (
+        <Spines count={shelf.entryCount} seed={shelf.id} />
+      ) : (
+        <View style={styles.empty}>
+          <AppText variant="caption" tone="muted" style={styles.emptyText}>
+            Nothing on this shelf yet
+          </AppText>
+          <ShelfBoard />
+        </View>
+      )}
       <View style={styles.row}>
-        <View style={styles.mosaic}>
-          {covers.length > 0 ? (
-            covers.map((uri, index) => (
-              <BookCover
-                key={`${shelf.id}-${index}`}
-                uri={uri}
-                title={shelf.name}
-                width={48}
-                radius={theme.radii.xs}
-              />
-            ))
-          ) : (
-            <View
-              style={[
-                styles.emptyMark,
-                {
-                  borderColor: theme.colors.line,
-                  borderRadius: theme.radii.xs,
-                  backgroundColor: theme.colors.coverSurface,
-                },
-              ]}
-            >
-              <AppText variant="caption" tone="subtle">
-                Empty
-              </AppText>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.body}>
-          <AppText variant="heading" numberOfLines={1}>
-            {shelf.name}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {shelf.entryCount} {shelf.entryCount === 1 ? 'book' : 'books'}
-            {'  ·  '}
-            {VISIBILITY_LABEL[shelf.visibility]}
-          </AppText>
-        </View>
+        <AppText variant="heading" numberOfLines={1} style={styles.name}>
+          {shelf.name}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          {shelf.entryCount} {shelf.entryCount === 1 ? 'book' : 'books'}, {VISIBILITY_LABEL[shelf.visibility].toLowerCase()}
+        </AppText>
       </View>
-
       {shelf.description ? (
         <AppText variant="bodySmall" tone="muted" numberOfLines={2}>
           {shelf.description}
@@ -79,29 +40,9 @@ export function ShelfCard({ shelf }: { shelf: ShelfSummaryDto }) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    flexGrow: 1,
-    flexBasis: 300,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  mosaic: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  emptyMark: {
-    width: 48,
-    height: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  body: {
-    flex: 1,
-    gap: 3,
-  },
+  shelf: { gap: 6, paddingBottom: 8 },
+  empty: { height: 75, justifyContent: 'flex-end' },
+  emptyText: { paddingHorizontal: 8, paddingBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 4 },
+  name: { flex: 1 },
 });

@@ -85,22 +85,23 @@ Reference docs for this exact SDK: <https://docs.expo.dev/versions/v58.0.0/>
 ```text
 app/                    # file-based routes (expo-router)
   _layout.tsx           # root layout: fonts, providers, splash, navigation theme
-  (auth)/               # sign-in, sign-up, forgot-password
-  (app)/                # library, shelves, wishlist, profile (auth-guarded tabs)
+  (auth)/               # welcome, sign-in, sign-up, forgot-password
+  (app)/                # auth-guarded stack: (tabs)/ home, library, search, saved (wishlist), shelves; add; profile; book/[id]
+  verify-email.tsx      # shown until the emailed link is opened
   +html.tsx             # web document shell
   +not-found.tsx        # 404 route
 components/
   ui/                   # AppText, Button, TextField, BookCover, Screen, …
   theme/                # ThemeProvider, useTheme
   auth/                 # AuthScaffold, FormBanner, FirebaseSetupNotice
-  library/ shelves/ profile/
+  library/ shelves/ profile/ welcome/ nav/
 constants/theme/        # 8 palettes (4 themes × light/dark), tokens, contrast tests
 features/               # per-feature API hooks: profile, library, shelves
 lib/                    # api client + query keys, firebase client, theme preferences
 providers/              # AuthProvider
 server/                 # @folio/server: Hono app, routes, repos, Drizzle schema
   src/db/sql/           # roles.sql, policies.sql (RLS + public functions)
-  api/index.ts          # Vercel entry
+  api/index.js          # Vercel entry (imports the esbuild bundle of src/)
 shared/                 # @folio/shared: enums, contracts, ISBN helpers
 assets/                 # icons, splash, fonts, images
 ```

@@ -3,16 +3,18 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { Bookcase } from '@/components/library/Bookcase';
 import { LibraryGrid } from '@/components/library/LibraryGrid';
 import { LibraryGridSkeleton } from '@/components/library/LibraryGridSkeleton';
+import { TopBar } from '@/components/library/TopBar';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import {
-  AppText,
   Button,
   EmptyState,
+  AppText,
   Screen,
-  ScreenHeader,
-  SegmentedControl,
+  FilterTabs,
+  Spines,
 } from '@/components/ui';
 import { useLibrary } from '@/features/library/api';
 
@@ -29,39 +31,43 @@ export default function LibraryScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('all');
+  const [view, setView] = useState<'spines' | 'covers'>('spines');
 
   const library = useLibrary({
     status: filter === 'all' ? undefined : filter,
     sort: 'recent',
   });
 
+  const open = (entry: { id: string }) =>
+    router.push({ pathname: '/book/[id]', params: { id: entry.id } });
   const entries = library.data?.pages.flatMap((page) => page.items) ?? [];
   const count = entries.length;
-
-  const subtitle =
-    filter === 'all'
-      ? count > 0
-        ? `${count} ${count === 1 ? 'book' : 'books'} on your shelves`
-        : 'Every book you own, have read, or want to read.'
-      : FILTERS.find((option) => option.value === filter)?.label ?? '';
-
   return (
     <Screen scroll bottomInset>
-      <ScreenHeader
-        title="Library"
-        subtitle={subtitle}
-        action={
-          <Button
-            label="Add book"
-            size="sm"
-            onPress={() => router.push('/add')}
-            haptic
-          />
-        }
-      />
+      <TopBar />
+
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <AppText variant="title">My library</AppText>
+        {count > 0 ? (
+          <AppText variant="body">
+            {count}
+            {library.hasNextPage ? '+' : ''} {count === 1 ? 'book' : 'books'}
+          </AppText>
+        ) : null}
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: theme.spacing.md }}>
+        <Button label="Shelves" variant="secondary" size="sm" onPress={() => router.push('/shelves')} />
+        <Button
+          label={view === 'spines' ? 'Show covers' : 'Show spines'}
+          variant="secondary"
+          size="sm"
+          onPress={() => setView(view === 'spines' ? 'covers' : 'spines')}
+        />
+      </View>
 
       <View style={{ marginBottom: theme.spacing.xl }}>
-        <SegmentedControl
+        <FilterTabs
           label="Filter by reading status"
           options={FILTERS}
           value={filter}
@@ -85,6 +91,7 @@ export default function LibraryScreen() {
         />
       ) : entries.length === 0 ? (
         <EmptyState
+          icon={<Spines count={5} seed="empty" />}
           title={filter === 'all' ? 'Your library is empty' : 'Nothing here yet'}
           message={
             filter === 'all'
@@ -99,12 +106,11 @@ export default function LibraryScreen() {
         />
       ) : (
         <>
-          <LibraryGrid
-            entries={entries}
-            onSelect={(entry) =>
-              router.push({ pathname: '/book/[id]', params: { id: entry.id } })
-            }
-          />
+          {view === 'spines' ? (
+            <Bookcase entries={entries} onSelect={open} />
+          ) : (
+            <LibraryGrid entries={entries} onSelect={open} />
+          )}
 
           {library.hasNextPage ? (
             <View style={{ marginTop: theme.spacing.xl, alignItems: 'center' }}>
@@ -115,16 +121,7 @@ export default function LibraryScreen() {
                 onPress={() => void library.fetchNextPage()}
               />
             </View>
-          ) : (
-            <AppText
-              variant="overline"
-              tone="subtle"
-              align="center"
-              style={{ marginTop: theme.spacing['2xl'] }}
-            >
-              {count} {count === 1 ? 'BOOK' : 'BOOKS'}
-            </AppText>
-          )}
+          ) : null}
         </>
       )}
     </Screen>

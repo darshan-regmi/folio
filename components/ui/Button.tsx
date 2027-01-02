@@ -24,7 +24,7 @@ export interface ButtonProps {
   style?: ViewStyle;
 }
 
-const HEIGHT: Record<ButtonSize, number> = { sm: 36, md: 46, lg: 54 };
+const HEIGHT: Record<ButtonSize, number> = { sm: 44, md: 46, lg: 54 };
 
 export function Button({
   label,

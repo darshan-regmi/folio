@@ -10,6 +10,10 @@ export default function AuthLayout() {
     return <LoadingScreen label="Checking your session" />;
   }
 
+  if (status === 'unverified') {
+    return <Redirect href="/verify-email" />;
+  }
+
   // A signed-in reader never sees the auth stack, even via a deep link.
   if (status === 'signedIn') {
     return <Redirect href="/" />;

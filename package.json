@@ -3,6 +3,8 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@dicebear/core": "^11.2.1",
+    "@dicebear/styles": "^11.2.1",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/newsreader": "^0.4.1",
     "@folio/shared": "workspace:*",

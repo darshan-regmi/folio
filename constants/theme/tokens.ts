@@ -62,3 +62,14 @@ export const layout = {
   gridGutter: 20,
   coverAspectRatio: 2 / 3,
 } as const;
+
+/** For text laid over artwork, whose colour no theme can predict. */
+export const onImage = { scrim: 'rgba(0, 0, 0, 0.55)', ink: '#FFFFFF' } as const;
+
+/** Cover colours for the invented books on the welcome screen. */
+export const sampleCovers = [
+  { background: '#2F6B4F', ink: '#F4F1E8' },
+  { background: '#2E7E93', ink: '#FFFFFF' },
+  { background: '#F2C6C2', ink: '#5A1E28' },
+  { background: '#C7462C', ink: '#FFF3DC' },
+] as const;

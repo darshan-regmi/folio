@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import type { Appearance, ProfileDto, ThemeId, Visibility } from '@folio/shared';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -7,6 +8,7 @@ import { ThemePicker } from '@/components/profile/ThemePicker';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import {
   AppText,
+  Avatar,
   Button,
   EmptyState,
   LoadingScreen,
@@ -38,15 +40,6 @@ const APPEARANCE_OPTIONS: { value: Appearance; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-function initials(profile: ProfileDto): string {
-  const source = profile.displayName?.trim() || profile.username;
-  return source
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
-}
-
 function Card({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme();
   return (
@@ -67,6 +60,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const profile = useProfile();
   const { theme } = useTheme();
   const { user, signOut } = useAuth();
@@ -96,19 +90,18 @@ export default function ProfileScreen() {
       <ScreenHeader
         title="Profile"
         subtitle="How your library appears to you, and how much of it others can see."
+        action={
+          <Button
+            label="Back"
+            variant="ghost"
+            size="sm"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          />
+        }
       />
 
       <View style={[styles.identity, { marginBottom: theme.spacing.xl }]}>
-        <View
-          style={[
-            styles.avatar,
-            { backgroundColor: theme.colors.accentSoft, borderRadius: theme.radii.pill },
-          ]}
-        >
-          <AppText variant="heading" tone="accent">
-            {initials(data)}
-          </AppText>
-        </View>
+        <Avatar username={data.username} size={64} />
         <View style={styles.identityText}>
           <AppText variant="title" numberOfLines={1}>
             {data.displayName ?? data.username}
@@ -317,12 +310,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-  },
-  avatar: {
-    width: 64,
-    height: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   identityText: {
     flex: 1,

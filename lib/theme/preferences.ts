@@ -9,7 +9,7 @@ export const THEME_STORAGE_KEY = 'folio.theme.preferences.v1';
 
 export const DEFAULT_THEME_PREFERENCES: ThemePreferences = {
   themeId: 'paper',
-  appearance: 'system',
+  appearance: 'dark',
 };
 
 function isThemeId(value: unknown): value is ThemeId {
@@ -67,6 +67,8 @@ export function mergeRemotePreferences(
 ): ThemePreferences {
   return {
     themeId: remote.themeId ?? current.themeId,
-    appearance: remote.appearance ?? current.appearance,
+    // 'system' is what the database gives every new account, so it is not a choice.
+    appearance:
+      remote.appearance && remote.appearance !== 'system' ? remote.appearance : current.appearance,
   };
 }

@@ -1,7 +1,7 @@
+import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 import type { ReactNode } from 'react';
 
-import { useTheme } from '@/components/theme/ThemeProvider';
 import { AppText, Screen } from '@/components/ui';
 
 export interface AuthScaffoldProps {
@@ -19,15 +19,17 @@ export interface AuthScaffoldProps {
  * identical in weight so the flow reads as one page.
  */
 export function AuthScaffold({ title, subtitle, children, footer, banner }: AuthScaffoldProps) {
-  const { theme } = useTheme();
-
   return (
     <Screen scroll contentContainerStyle={styles.page}>
       <View style={styles.masthead}>
+        <Image
+          source={require('@/assets/images/splash-icon.png')}
+          style={styles.mark}
+          accessibilityLabel="Folio"
+        />
         <AppText variant="hero" align="center">
           Folio
         </AppText>
-        <View style={[styles.rule, { backgroundColor: theme.colors.accent }]} />
         <AppText variant="bodySmall" tone="muted" align="center">
           Your library, shelved beautifully.
         </AppText>
@@ -36,17 +38,7 @@ export function AuthScaffold({ title, subtitle, children, footer, banner }: Auth
       <View style={styles.cardColumn}>
         {banner}
 
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.line,
-              borderRadius: theme.radii.lg,
-              padding: theme.spacing.xl,
-            },
-          ]}
-        >
+        <View style={styles.card}>
           <AppText variant="title">{title}</AppText>
           <AppText variant="bodySmall" tone="muted" style={styles.subtitle}>
             {subtitle}
@@ -71,11 +63,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 32,
   },
-  rule: {
-    height: 2,
-    width: 28,
-    borderRadius: 2,
-  },
+  mark: { width: 112, height: 112 },
   cardColumn: {
     width: '100%',
     maxWidth: 430,
@@ -83,7 +71,6 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   card: {
-    borderWidth: StyleSheet.hairlineWidth,
     gap: 6,
   },
   subtitle: {

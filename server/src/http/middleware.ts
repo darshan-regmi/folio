@@ -4,7 +4,7 @@ import type { z } from 'zod';
 
 import { getIdTokenVerifier } from '../auth/verify';
 import { resolveProfile } from '../db/client';
-import { badRequest, unauthorized } from '../errors';
+import { ApiError, badRequest, unauthorized } from '../errors';
 import type { AppEnv } from '../types';
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
@@ -31,6 +31,10 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
  * identity. Handlers then use `withUserTx(profile.id, ...)` for all data access.
  */
 export const requireProfile = createMiddleware<AppEnv>(async (c, next) => {
+  // No profile, and no data access, until the address is proven.
+  if (!c.get('auth').emailVerified) {
+    throw new ApiError(403, 'email_unverified', 'Verify your email address first.');
+  }
   const profile = await resolveProfile(c.get('auth').uid);
   c.set('profile', profile);
   await next();

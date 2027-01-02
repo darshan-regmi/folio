@@ -13,3 +13,8 @@ export {
 } from './SegmentedControl';
 export { Skeleton, type SkeletonProps } from './Skeleton';
 export { TextField, type TextFieldProps } from './TextField';
+export * from './Avatar';
+export * from './Shelf';
+export * from './FilterTabs';
+export * from './RoundButton';
+export * from './Fade';

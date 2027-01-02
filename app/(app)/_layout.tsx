@@ -1,11 +1,12 @@
-import { Redirect, Tabs } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Redirect, Stack } from 'expo-router';
 import { useEffect } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert } from 'react-native';
 
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { LoadingScreen } from '@/components/ui';
-import { useProfile } from '@/features/profile/api';
+import { useProfile, useUpdateProfile } from '@/features/profile/api';
+import { ApiError } from '@/lib/api/client';
+import { clearPendingProfile, readPendingProfile } from '@/lib/auth/pendingProfile';
 import { useAuth } from '@/providers/AuthProvider';
 
 /**
@@ -24,106 +25,55 @@ function ProfileThemeSync() {
   return null;
 }
 
+/** Saves the name and username chosen at sign-up, once the email is verified. */
+function PendingProfileSetup({ uid }: { uid: string }) {
+  const { mutateAsync } = useUpdateProfile();
+
+  useEffect(() => {
+    void (async () => {
+      const pending = await readPendingProfile(uid);
+      if (!pending) return;
+      try {
+        await mutateAsync(pending);
+      } catch (error) {
+        // Anything but "taken" (offline, server down) is retried on the next launch.
+        if (!(error instanceof ApiError && error.status === 409)) return;
+        Alert.alert('Username taken', 'Someone claimed it first. Pick another in Profile.');
+      }
+      await clearPendingProfile(uid);
+    })();
+  }, [uid, mutateAsync]);
+
+  return null;
+}
+
 export default function AppLayout() {
-  const { status } = useAuth();
-  const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const { status, user } = useAuth();
 
   if (status === 'loading') {
     return <LoadingScreen label="Opening your library" />;
   }
 
-  if (status !== 'signedIn') {
-    return <Redirect href="/sign-in" />;
+  if (status === 'unverified') {
+    return <Redirect href="/verify-email" />;
+  }
+
+  if (status !== 'signedIn' || !user) {
+    return <Redirect href="/welcome" />;
   }
 
   return (
     <>
       <ProfileThemeSync />
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: theme.colors.accent,
-          tabBarInactiveTintColor: theme.colors.tabInactive,
-          tabBarStyle: {
-            backgroundColor: theme.colors.canvas,
-            borderTopColor: theme.colors.line,
-            // The default 49pt bar is too short for an icon plus a label once
-            // the safe-area inset is separate; the design needs a little more.
-            height: 58 + insets.bottom,
-          },
-          // Tab labels use the smallest token: anything larger overflows the
-          // 49pt bar and gets clipped on web.
-          tabBarLabelStyle: {
-            fontFamily: theme.typography.overline.fontFamily,
-            fontSize: theme.typography.overline.fontSize,
-            lineHeight: theme.typography.overline.lineHeight,
-            letterSpacing: 0.2,
-          },
-          sceneStyle: { backgroundColor: theme.colors.canvas },
-        }}
-      >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Library',
-            tabBarIcon: ({ color }) => (
-              <SymbolView
-                name={{ ios: 'books.vertical', android: 'library_books', web: 'library_books' }}
-                tintColor={color}
-                size={24}
-              />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="shelves"
-          options={{
-            title: 'Shelves',
-            tabBarIcon: ({ color }) => (
-              <SymbolView
-                name={{ ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' }}
-                tintColor={color}
-                size={24}
-              />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="wishlist"
-          options={{
-            title: 'Wishlist',
-            tabBarIcon: ({ color }) => (
-              <SymbolView
-                name={{ ios: 'heart', android: 'favorite', web: 'favorite' }}
-                tintColor={color}
-                size={24}
-              />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ color }) => (
-              <SymbolView
-                name={{ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }}
-                tintColor={color}
-                size={24}
-              />
-            ),
-          }}
-        />
-
-        {/*
-         * Reached from the library rather than the tab bar. They stay inside the
-         * authenticated tab group so the auth guard and theme providers apply,
-         * but `href: null` keeps them out of the visible tab list.
-         */}
-        <Tabs.Screen name="add" options={{ href: null, title: 'Add a book' }} />
-        <Tabs.Screen name="book/[id]" options={{ href: null, title: 'Book' }} />
-      </Tabs>
+      <PendingProfileSetup uid={user.uid} />
+      {/* Add and Book sit above the tabs: this router redirects away from hidden tabs. */}
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="add" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="book/[id]" />
+        <Stack.Screen name="shelf/[id]" />
+      </Stack>
     </>
   );
 }

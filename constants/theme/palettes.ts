@@ -59,20 +59,20 @@ const paperLight: Palette = {
 };
 
 const paperDark: Palette = {
-  canvas: '#14110E',
-  surface: '#1D1915',
-  surfaceRaised: '#27211B',
-  ink: '#F4EDE1',
-  inkMuted: '#B5A897',
-  inkSubtle: '#8A7E6F',
-  line: '#342C24',
-  accent: '#E4A79B',
-  accentInk: '#2A1512',
-  accentSoft: '#3B2823',
+  canvas: '#080401',
+  surface: '#15110C',
+  surfaceRaised: '#1A1814',
+  ink: '#FFFFFF',
+  inkMuted: '#B8B4AF',
+  inkSubtle: '#8A8580',
+  line: '#45413A',
+  accent: '#FFFFFF',
+  accentInk: '#080401',
+  accentSoft: '#221F1A',
   danger: '#F0A09A',
-  coverSurface: '#241F1A',
+  coverSurface: '#1A1814',
   overlay: 'rgba(0, 0, 0, 0.62)',
-  tabInactive: '#9C9080',
+  tabInactive: '#8A8580',
 };
 
 const midnightLight: Palette = {
@@ -181,8 +181,8 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
   paper: {
     id: 'paper',
     name: 'Paper',
-    description: 'Warm cream, oxblood accents, a serif that reads like a printed book.',
-    displayFamily: 'serif',
+    description: 'Cream and oxblood by day, near-black and white by night.',
+    displayFamily: 'sans',
     radiusScale: 'soft',
     light: paperLight,
     dark: paperDark,

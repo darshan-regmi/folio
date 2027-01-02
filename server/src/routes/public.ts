@@ -1,9 +1,10 @@
+import { usernameSchema } from '@folio/shared';
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { withPublicTx } from '../db/client';
-import { notFound } from '../errors';
+import { badRequest, notFound } from '../errors';
 import type { AppEnv } from '../types';
 
 const publicRoutes = new Hono<AppEnv>();
@@ -15,6 +16,16 @@ async function readPublicValue(query: ReturnType<typeof sql>): Promise<unknown> 
     return row?.payload ?? null;
   });
 }
+
+publicRoutes.get('/username/:username', async (c) => {
+  const parsed = usernameSchema.safeParse(c.req.param('username'));
+  if (!parsed.success) throw badRequest('That username is not allowed.');
+
+  const available = await readPublicValue(
+    sql`select public.username_available(${parsed.data}) as payload`,
+  );
+  return c.json({ data: { available: available === true } });
+});
 
 publicRoutes.get('/u/:username', async (c) => {
   const username = c.req.param('username').trim().toLowerCase();

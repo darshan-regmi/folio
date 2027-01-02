@@ -19,7 +19,9 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: (patch: ProfileUpdate) =>
       apiRequest<ProfileDto>('/v1/me', { method: 'PATCH', body: patch }),
-    onSuccess: (profile) => {
+    onSuccess: async (profile) => {
+      // An older in-flight fetch must not overwrite what was just saved.
+      await queryClient.cancelQueries({ queryKey: queryKeys.profile });
       queryClient.setQueryData(queryKeys.profile, profile);
     },
   });

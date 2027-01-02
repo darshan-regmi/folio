@@ -22,7 +22,7 @@ export default function WishlistScreen() {
   return (
     <Screen scroll bottomInset>
       <ScreenHeader
-        title="Wishlist"
+        title="Saved"
         subtitle={
           count > 0
             ? `${count} ${count === 1 ? 'book' : 'books'} you are looking for`

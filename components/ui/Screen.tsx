@@ -39,7 +39,8 @@ export function Screen({
   };
 
   const containerStyle = [
-    styles.fill,
+    // Grow only: a content container that can shrink never becomes scrollable.
+    styles.grow,
     { backgroundColor: theme.colors.canvas },
     contentContainerStyle,
   ];
@@ -75,6 +76,9 @@ export function Screen({
 }
 
 const styles = StyleSheet.create({
+  grow: {
+    flexGrow: 1,
+  },
   fill: {
     flexGrow: 1,
     flexShrink: 1,

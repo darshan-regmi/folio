@@ -7,16 +7,20 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormBanner } from '@/components/auth/FormBanner';
+import { CoverBackdrop } from '@/components/library/CoverBackdrop';
+import { ProgressCard, ProgressFooter } from '@/components/library/ProgressEditor';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import {
   AppText,
   BookCover,
   Button,
   EmptyState,
+  Fade,
+  RoundButton,
   Screen,
-  ScreenHeader,
   Section,
   SegmentedControl,
   Skeleton,
@@ -26,6 +30,7 @@ import {
   useRemoveLibraryEntry,
   useUpdateLibraryEntry,
 } from '@/features/library/api';
+import { useSetOnShelf, useShelves } from '@/features/shelves/api';
 
 const OWNERSHIP_OPTIONS: { value: OwnershipStatus; label: string }[] = [
   { value: 'owned', label: 'Own it' },
@@ -73,6 +78,44 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function ShelfPicker({ entry }: { entry: LibraryEntryDto }) {
+  const router = useRouter();
+  const shelves = useShelves();
+  const setOnShelf = useSetOnShelf();
+
+  if (shelves.isPending) return <Skeleton height={40} />;
+  if (shelves.isError) return <FormBanner message={shelves.error.message} />;
+
+  if (shelves.data.length === 0) {
+    return (
+      <Button label="Create a shelf" variant="secondary" onPress={() => router.push('/shelves')} />
+    );
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      {setOnShelf.isError ? <FormBanner message={setOnShelf.error.message} /> : null}
+      <View style={styles.confirmActions}>
+        {shelves.data.map((shelf) => {
+          const on = entry.shelfIds.includes(shelf.id);
+          return (
+            <Button
+              key={shelf.id}
+              label={on ? `✓ ${shelf.name}` : shelf.name}
+              size="sm"
+              variant={on ? 'primary' : 'secondary'}
+              accessibilityHint={on ? 'Removes the book from this shelf' : 'Adds the book to this shelf'}
+              disabled={setOnShelf.isPending}
+              style={{ marginRight: 8 }}
+              onPress={() => setOnShelf.mutate({ shelfId: shelf.id, entryId: entry.id, on: !on })}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 interface EntryDetailProps {
   entry: LibraryEntryDto;
 }
@@ -86,11 +129,15 @@ function EntryDetail({ entry }: EntryDetailProps) {
 
   const [error, setError] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [now] = useState(() => Date.now());
 
+  const insets = useSafeAreaInsets();
   const wide = width >= 720;
-  const coverWidth = wide ? 220 : Math.min(170, width * 0.44);
+  const coverWidth = wide ? 220 : Math.min(180, width * 0.46);
   const authors = authorLabel(entry);
   const edition = entry.edition;
+  const coverUrl = edition?.coverUrl ?? entry.work.coverUrl;
 
   function goBack() {
     if (router.canGoBack()) router.back();
@@ -138,39 +185,89 @@ function EntryDetail({ entry }: EntryDetailProps) {
     });
   }
 
+  const stats: { label: string; value: string }[] = [];
+  if (edition?.pageCount) stats.push({ label: 'Pages', value: String(edition.pageCount) });
+  if (edition?.publishedYear) stats.push({ label: 'Published', value: String(edition.publishedYear) });
+  if (entry.startedOn && !entry.finishedOn) {
+    const days = Math.max(1, Math.floor((now - Date.parse(entry.startedOn)) / 86_400_000) + 1);
+    stats.push({ label: 'Reading for', value: days === 1 ? '1 day' : `${days} days` });
+  }
+
   return (
     <>
-      <ScreenHeader
-        title={entry.work.title}
-        subtitle={entry.work.subtitle ?? undefined}
-        action={<Button label="Back" variant="ghost" size="sm" onPress={goBack} />}
-      />
-
       <View
-        style={[
-          styles.hero,
-          wide ? styles.heroWide : null,
-          { gap: theme.spacing.xl, marginBottom: theme.spacing['2xl'] },
-        ]}
+        style={{
+          marginHorizontal: -theme.layout.gridGutter,
+          marginTop: -(insets.top + theme.spacing.md),
+          paddingTop: insets.top + theme.spacing.md,
+          paddingHorizontal: theme.layout.gridGutter,
+          paddingBottom: theme.spacing.xl,
+        }}
       >
-        <BookCover
-          uri={edition?.coverUrl ?? entry.work.coverUrl}
-          title={entry.work.title}
-          author={authors}
-          width={coverWidth}
-        />
+        <CoverBackdrop uri={coverUrl} veil={0.2} />
+        <Fade height={160} />
+        <View style={styles.topBar}>
+          <RoundButton label="Back" symbol={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} onPress={goBack} />
+          <RoundButton
+            label={entry.isFavorite ? 'Remove from favourites' : 'Add to favourites'}
+            glyph={entry.isFavorite ? '♥' : '♡'}
+            disabled={update.isPending}
+            onPress={() => updateEntry({ isFavorite: !entry.isFavorite })}
+          />
+        </View>
+        <View style={styles.standCover}>
+          <BookCover uri={coverUrl} title={entry.work.title} author={authors} width={coverWidth} />
+        </View>
+      </View>
 
-        <View style={[styles.heroText, { gap: theme.spacing.sm }]}>
-          {authors ? (
-            <AppText variant="heading" tone="muted">
-              {authors}
-            </AppText>
+      <View style={{ gap: theme.spacing.md, marginBottom: theme.spacing['2xl'] }}>
+          <View style={{ gap: 4 }}>
+            <AppText variant="display">{entry.work.title}</AppText>
+            {entry.work.subtitle ? (
+              <AppText variant="body" tone="muted">
+                {entry.work.subtitle}
+              </AppText>
+            ) : null}
+            {authors ? (
+              <AppText variant="body" tone="muted">
+                {authors}
+              </AppText>
+            ) : null}
+          </View>
+
+          <ProgressCard entry={entry} />
+
+          {stats.length > 0 ? (
+            <View style={styles.stats}>
+              {stats.map((stat) => (
+                <View
+                  key={stat.label}
+                  style={[styles.stat, { backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.md }]}
+                >
+                  <AppText variant="heading">{stat.value}</AppText>
+                  <AppText variant="caption" tone="muted">
+                    {stat.label}
+                  </AppText>
+                </View>
+              ))}
+            </View>
           ) : null}
 
           {entry.work.description ? (
-            <AppText variant="body" tone="muted" numberOfLines={8}>
-              {entry.work.description}
-            </AppText>
+            <View style={{ gap: 6 }}>
+              <AppText variant="heading">About the book</AppText>
+              <AppText variant="body" tone="muted" numberOfLines={expanded ? undefined : 4}>
+                {entry.work.description}
+              </AppText>
+              {entry.work.description.length > 180 ? (
+                <Button
+                  label={expanded ? 'Show less' : 'Show more'}
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => setExpanded(!expanded)}
+                />
+              ) : null}
+            </View>
           ) : null}
 
           <View style={{ gap: theme.spacing.lg, marginTop: theme.spacing.md }}>
@@ -185,12 +282,6 @@ function EntryDetail({ entry }: EntryDetailProps) {
                 onChange={(readingStatus) => updateEntry({ readingStatus })}
                 disabled={update.isPending || remove.isPending}
               />
-              {entry.progressPercent !== null ? (
-                <AppText variant="caption" tone="subtle">
-                  {entry.progressPercent}% read
-                  {entry.progressPages !== null ? ` · page ${entry.progressPages}` : ''}
-                </AppText>
-              ) : null}
             </View>
 
             <View style={{ gap: 6 }}>
@@ -209,7 +300,6 @@ function EntryDetail({ entry }: EntryDetailProps) {
               </AppText>
             </View>
           </View>
-        </View>
       </View>
 
       {error ? (
@@ -219,6 +309,10 @@ function EntryDetail({ entry }: EntryDetailProps) {
       ) : null}
 
       <View style={{ gap: theme.spacing['2xl'] }}>
+        <Section title="Shelves" description="Tap a shelf to add or remove this book.">
+          <ShelfPicker entry={entry} />
+        </Section>
+
         <Section title="This edition" description="Publisher, format, and ISBN identify this exact printing.">
           {editionDetails.length > 0 ? (
             <View>
@@ -331,23 +425,20 @@ export default function BookDetailScreen() {
   }
 
   return (
-    <Screen scroll bottomInset>
-      <EntryDetail entry={entry.data} />
-    </Screen>
+    <View style={{ flex: 1, backgroundColor: theme.colors.canvas }}>
+      <Screen scroll>
+        <EntryDetail entry={entry.data} />
+      </Screen>
+      <ProgressFooter entry={entry.data} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    alignItems: 'flex-start',
-  },
-  heroWide: {
-    flexDirection: 'row',
-  },
-  heroText: {
-    flex: 1,
-    minWidth: 0,
-  },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  standCover: { alignItems: 'center' },
+  stats: { flexDirection: 'row', gap: 10 },
+  stat: { flex: 1, padding: 12, gap: 2 },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'baseline',

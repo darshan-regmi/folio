@@ -53,16 +53,18 @@ describeWithDatabase('api integration', () => {
   let importedEditionId = '';
   let firstImportPayload: ImportBookInput;
 
+  let tokenUnverified: string;
+
   beforeAll(async () => {
     const pair = await generateKeyPair('RS256');
     setIdTokenVerifierForTests(
       createIdTokenVerifier({ projectId: PROJECT_ID, keys: async () => pair.publicKey }),
     );
 
-    async function sign(uid: string) {
+    async function sign(uid: string, emailVerified = true) {
       return new SignJWT({
         email: `${uid}@example.com`,
-        email_verified: true,
+        email_verified: emailVerified,
         firebase: { sign_in_provider: 'password' },
       })
         .setProtectedHeader({ alg: 'RS256' })
@@ -76,6 +78,7 @@ describeWithDatabase('api integration', () => {
 
     tokenA = await sign(uidA);
     tokenB = await sign(uidB);
+    tokenUnverified = await sign(`${uidA}-unverified`, false);
     app = createApp();
   });
 
@@ -113,6 +116,20 @@ describeWithDatabase('api integration', () => {
   it('rejects a malformed token', async () => {
     const response = await api('/v1/me', { token: 'not-a-jwt' });
     expect(response.status).toBe(401);
+  });
+
+  it('refuses an account whose email is not verified', async () => {
+    const response = await api('/v1/me', { token: tokenUnverified });
+    expect(response.status).toBe(403);
+  });
+
+  it('reports whether a username is free', async () => {
+    const free = await api(`/v1/public/username/free_${Date.now()}`);
+    expect(await free.json()).toEqual({ data: { available: true } });
+
+    const me = (await (await api('/v1/me', { token: tokenA })).json()) as { data: ProfileDto };
+    const taken = await api(`/v1/public/username/${me.data.username}`);
+    expect(await taken.json()).toEqual({ data: { available: false } });
   });
 
   it('creates a profile on first authenticated request', async () => {
@@ -280,6 +297,51 @@ describeWithDatabase('api integration', () => {
     expect(body.data.bookCount).toBe(1);
     expect(body.data.shelves[0]?.slug).toBe('winter-reads');
     expect(body.data.shelves[0]?.entryCount).toBe(1);
+  });
+
+  it('lists a shelf in its saved order', async () => {
+    const list = async () => {
+      const response = await api(`/v1/library?shelfId=${shelf.id}`, { token: tokenA });
+      const body = (await response.json()) as { data: { items: { id: string }[] } };
+      return body.data.items.map((item) => item.id);
+    };
+    // A second book, so there is an order to change.
+    const secondId = await withOwnerTx(async (tx) => {
+      const [work] = await tx
+        .insert(works)
+        .values({ title: workTitle })
+        .returning({ id: works.id });
+      const [entry] = await tx
+        .insert(libraryEntries)
+        .values({ userId: profileA.id, workId: work!.id })
+        .returning({ id: libraryEntries.id });
+      return entry!.id;
+    });
+    const added = await api(`/v1/shelves/${shelf.id}/entries`, {
+      method: 'POST',
+      body: { libraryEntryId: secondId },
+      token: tokenA,
+    });
+    expect(added.status).toBe(204);
+
+    const before = await list();
+    expect(before).toEqual([libraryEntryId, secondId]);
+    const reversed = [secondId, libraryEntryId];
+
+    const saved = await api(`/v1/shelves/${shelf.id}/entries/reorder`, {
+      method: 'PATCH',
+      body: { orderedEntryIds: reversed },
+      token: tokenA,
+    });
+
+    expect(saved.status).toBe(204);
+    expect(await list()).toEqual(reversed);
+    const removed = await api(`/v1/shelves/${shelf.id}/entries/${secondId}`, {
+      method: 'DELETE',
+      token: tokenA,
+    });
+    expect(removed.status).toBe(204);
+    await withOwnerTx((tx) => tx.delete(libraryEntries).where(inArray(libraryEntries.id, [secondId])));
   });
 
   it('serves an unlisted shelf only through its share token', async () => {

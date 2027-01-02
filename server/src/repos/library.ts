@@ -97,10 +97,15 @@ export async function listLibrary(
   }
 
   const where = sql.join(conditions, sql` and `);
+  // A shelf lists its books in the owner's own order unless a sort is asked for.
+  const order =
+    query.shelfId && !query.sort
+      ? sql`(select se.position from shelf_entries se where se.library_entry_id = le.id and se.shelf_id = ${query.shelfId}) asc, le.id asc`
+      : ORDER_BY[sort];
 
   return withUserTx(userId, async (tx) => {
     const result = await tx.execute(
-      sql`${LIBRARY_SELECT} where ${where} order by ${ORDER_BY[sort]} limit ${limit + 1} offset ${offset}`,
+      sql`${LIBRARY_SELECT} where ${where} order by ${order} limit ${limit + 1} offset ${offset}`,
     );
 
     const rows = result.rows as unknown as LibraryRow[];

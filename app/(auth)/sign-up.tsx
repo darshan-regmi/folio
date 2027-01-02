@@ -1,3 +1,4 @@
+import { usernameSchema } from '@folio/shared';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 
@@ -5,12 +6,15 @@ import { AuthScaffold } from '@/components/auth/AuthScaffold';
 import { FirebaseSetupNotice } from '@/components/auth/FirebaseSetupNotice';
 import { FormBanner } from '@/components/auth/FormBanner';
 import { AppText, Button, TextField } from '@/components/ui';
+import { ApiError, apiRequest } from '@/lib/api/client';
 import { AuthActionError, useAuth } from '@/providers/AuthProvider';
 
 const MIN_PASSWORD_LENGTH = 8;
 
 export default function SignUpScreen() {
   const { status, setupMessage, signUp } = useAuth();
+  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -20,6 +24,15 @@ export default function SignUpScreen() {
   async function submit() {
     setError(null);
 
+    if (!displayName.trim()) {
+      setError('Enter a display name.');
+      return;
+    }
+    const handle = usernameSchema.safeParse(username);
+    if (!handle.success) {
+      setError(handle.error.issues[0]?.message ?? 'Choose another username.');
+      return;
+    }
     if (!email.trim()) {
       setError('Enter your email address.');
       return;
@@ -35,10 +48,18 @@ export default function SignUpScreen() {
 
     setSubmitting(true);
     try {
-      await signUp(email, password);
+      const { available } = await apiRequest<{ available: boolean }>(
+        `/v1/public/username/${handle.data}`,
+        { auth: false },
+      );
+      if (!available) {
+        setError('That username is already taken.');
+        return;
+      }
+      await signUp(email, password, { username: handle.data, displayName: displayName.trim() });
     } catch (caught) {
       setError(
-        caught instanceof AuthActionError
+        caught instanceof AuthActionError || caught instanceof ApiError
           ? caught.message
           : 'Could not create your account. Try again.',
       );
@@ -67,6 +88,27 @@ export default function SignUpScreen() {
         </AppText>
       }
     >
+      <TextField
+        label="Display name"
+        value={displayName}
+        onChangeText={setDisplayName}
+        autoComplete="name"
+        textContentType="name"
+        maxLength={80}
+        editable={!submitting}
+      />
+
+      <TextField
+        label="Username"
+        value={username}
+        onChangeText={setUsername}
+        autoCapitalize="none"
+        autoCorrect={false}
+        maxLength={30}
+        helper="3-30 letters, numbers, or underscores. It also picks your avatar."
+        editable={!submitting}
+      />
+
       <TextField
         label="Email"
         value={email}

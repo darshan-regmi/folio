@@ -1,6 +1,7 @@
 import type { Visibility } from '@folio/shared';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, Pressable } from 'react-native';
 
 import { FormBanner } from '@/components/auth/FormBanner';
 import { ShelfCard } from '@/components/shelves/ShelfCard';
@@ -26,6 +27,7 @@ const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
 
 export default function ShelvesScreen() {
   const { theme } = useTheme();
+  const router = useRouter();
   const shelves = useShelves();
   const profile = useProfile();
   const createShelf = useCreateShelf();
@@ -168,7 +170,15 @@ export default function ShelvesScreen() {
       ) : (
         <View style={styles.list}>
           {items.map((shelf) => (
-            <ShelfCard key={shelf.id} shelf={shelf} />
+            <Pressable
+              key={shelf.id}
+              style={styles.item}
+              accessibilityRole="button"
+              accessibilityLabel={`Open shelf ${shelf.name}`}
+              onPress={() => router.push({ pathname: '/shelf/[id]', params: { id: shelf.id } })}
+            >
+              <ShelfCard shelf={shelf} />
+            </Pressable>
           ))}
         </View>
       )}
@@ -186,6 +196,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  item: { flexGrow: 1, flexBasis: 300 },
   list: {
     flexDirection: 'row',
     flexWrap: 'wrap',

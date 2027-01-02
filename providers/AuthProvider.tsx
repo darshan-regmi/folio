@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -22,8 +23,9 @@ import { setTokenProvider } from '@/lib/api/client';
 import { FIREBASE_SETUP_MESSAGE, isFirebaseConfigured } from '@/lib/firebase/config';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { toAuthMessage } from '@/lib/firebase/errors';
+import { savePendingProfile, type PendingProfile } from '@/lib/auth/pendingProfile';
 
-export type AuthStatus = 'loading' | 'unconfigured' | 'signedOut' | 'signedIn';
+export type AuthStatus = 'loading' | 'unconfigured' | 'signedOut' | 'unverified' | 'signedIn';
 
 /** Auth failure whose message is already safe to show in the UI. */
 export class AuthActionError extends Error {
@@ -39,7 +41,10 @@ interface AuthContextValue {
   /** Set when Firebase is not configured, so screens can explain the fix. */
   setupMessage: string | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, profile: PendingProfile) => Promise<void>;
+  resendVerification: () => Promise<void>;
+  /** Resolves true once the emailed link has been opened. */
+  checkVerification: () => Promise<boolean>;
   sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   getIdToken: (forceRefresh?: boolean) => Promise<string | null>;
@@ -94,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastUid.current = nextUser?.uid ?? null;
 
       setUser(nextUser);
-      setStatus(nextUser ? 'signedIn' : 'signedOut');
+      setStatus(!nextUser ? 'signedOut' : nextUser.emailVerified ? 'signedIn' : 'unverified');
     });
 
     setTokenProvider(async (forceRefresh) => {
@@ -118,12 +123,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    (email: string, password: string) =>
-      run(() =>
-        createUserWithEmailAndPassword(getFirebaseAuth(), normaliseEmail(email), password),
-      ),
+    (email: string, password: string, profile: PendingProfile) =>
+      run(async () => {
+        const { user: created } = await createUserWithEmailAndPassword(
+          getFirebaseAuth(),
+          normaliseEmail(email),
+          password,
+        );
+        await savePendingProfile(created.uid, profile);
+        // The account exists either way; the next screen can resend the email.
+        await sendEmailVerification(created).catch(() => {});
+      }),
     [],
   );
+
+  const resendVerification = useCallback(
+    () =>
+      run(async () => {
+        const current = getFirebaseAuth().currentUser;
+        if (current) await sendEmailVerification(current);
+      }),
+    [],
+  );
+
+  const checkVerification = useCallback(async () => {
+    let verified = false;
+    await run(async () => {
+      const current = getFirebaseAuth().currentUser;
+      if (!current) return;
+      await current.reload();
+      if (!current.emailVerified) return;
+      // The server reads the verified flag from the token, so it needs a fresh one.
+      await current.getIdToken(true);
+      verified = true;
+      setStatus('signedIn');
+    });
+    return verified;
+  }, []);
 
   const sendPasswordReset = useCallback(
     (email: string) =>
@@ -150,6 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setupMessage: isFirebaseConfigured ? null : FIREBASE_SETUP_MESSAGE,
         signIn,
         signUp,
+        resendVerification,
+        checkVerification,
         sendPasswordReset,
         signOut,
         getIdToken,
